@@ -1,0 +1,389 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body { font-family: var(--font-sans); }
+
+  .app { padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1.25rem; min-height: 520px; }
+
+  .header { text-align: center; }
+  .header h1 { font-size: 18px; font-weight: 500; color: var(--color-text-primary); letter-spacing: -0.3px; }
+  .header p { font-size: 13px; color: var(--color-text-secondary); margin-top: 4px; }
+
+  .lang-setup { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+  .lang-block { display: flex; flex-direction: column; gap: 6px; }
+  .lang-block label { font-size: 12px; color: var(--color-text-secondary); font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; }
+  select { width: 100%; padding: 8px 10px; font-size: 14px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-primary); cursor: pointer; }
+  select:focus { outline: none; border-color: var(--color-border-primary); }
+
+  .swap-btn { width: 34px; height: 34px; border-radius: 50%; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; flex-shrink: 0; color: var(--color-text-primary); transition: background 0.15s; margin-top: 18px; }
+  .swap-btn:hover { background: var(--color-background-tertiary); }
+
+  .status-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: var(--border-radius-md); background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); font-size: 13px; color: var(--color-text-secondary); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-border-secondary); flex-shrink: 0; }
+  .dot.listening { background: #1D9E75; animation: pulse 1s infinite; }
+  .dot.speaking { background: #378ADD; animation: pulse 0.6s infinite; }
+  .dot.error { background: #E24B4A; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
+
+  .panel { border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); background: var(--color-background-primary); display: flex; flex-direction: column; min-height: 220px; overflow: hidden; }
+
+  .panel-header { display: flex; align-items: center; justify-content: between; padding: 10px 14px; border-bottom: 0.5px solid var(--color-border-tertiary); background: var(--color-background-secondary); gap: 8px; }
+  .panel-lang { font-size: 13px; font-weight: 500; color: var(--color-text-primary); flex: 1; }
+  .panel-badge { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 0.5px solid var(--color-border-tertiary); color: var(--color-text-secondary); }
+  .panel-badge.active-listen { background: #E1F5EE; border-color: #5DCAA5; color: #0F6E56; }
+  .panel-badge.active-speak { background: #E6F1FB; border-color: #85B7EB; color: #185FA5; }
+
+  .panel-body { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+
+  .transcript-area { font-size: 13px; line-height: 1.6; color: var(--color-text-secondary); font-style: italic; min-height: 30px; }
+  .transcript-area.has-text { color: var(--color-text-primary); font-style: normal; }
+  .translation-area { font-size: 14px; line-height: 1.6; color: var(--color-text-primary); min-height: 30px; font-weight: 500; }
+  .area-label { font-size: 11px; color: var(--color-text-tertiary); letter-spacing: 0.4px; text-transform: uppercase; margin-bottom: 2px; }
+  .divider { height: 0.5px; background: var(--color-border-tertiary); }
+
+  .controls { display: flex; align-items: center; justify-content: center; gap: 12px; padding-top: 4px; }
+  .start-btn { padding: 10px 28px; border-radius: 99px; font-size: 14px; font-weight: 500; cursor: pointer; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); transition: all 0.15s; }
+  .start-btn:hover { background: var(--color-background-secondary); }
+  .start-btn.active { background: #E1F5EE; border-color: #5DCAA5; color: #0F6E56; }
+  .clear-btn { padding: 10px 16px; border-radius: 99px; font-size: 13px; cursor: pointer; border: 0.5px solid var(--color-border-tertiary); background: transparent; color: var(--color-text-secondary); transition: all 0.15s; }
+  .clear-btn:hover { background: var(--color-background-secondary); }
+
+  .notice { font-size: 12px; color: var(--color-text-tertiary); text-align: center; line-height: 1.5; }
+</style>
+
+<div class="app">
+  <h2 class="sr-only">Real-time bilingual conversation translator using speech recognition</h2>
+
+  <div class="header">
+    <h1>Conversation Translator</h1>
+    <p>Speak naturally — each voice is detected and translated in real time</p>
+  </div>
+
+  <div class="lang-setup">
+    <div class="lang-block">
+      <label>Person A speaks</label>
+      <select id="langA"></select>
+    </div>
+    <button class="swap-btn" id="swapBtn" title="Swap languages">⇄</button>
+    <div class="lang-block">
+      <label>Person B speaks</label>
+      <select id="langB"></select>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <div class="dot" id="statusDot"></div>
+    <span id="statusText">Select languages and press Start</span>
+  </div>
+
+  <div class="panels">
+    <div class="panel" id="panelA">
+      <div class="panel-header">
+        <span class="panel-lang" id="panelALang">Person A</span>
+        <span class="panel-badge" id="badgeA">idle</span>
+      </div>
+      <div class="panel-body">
+        <div>
+          <div class="area-label">heard</div>
+          <div class="transcript-area" id="transcriptA">Waiting for speech…</div>
+        </div>
+        <div class="divider"></div>
+        <div>
+          <div class="area-label">translated for B</div>
+          <div class="translation-area" id="translationA">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="panelB">
+      <div class="panel-header">
+        <span class="panel-lang" id="panelBLang">Person B</span>
+        <span class="panel-badge" id="badgeB">idle</span>
+      </div>
+      <div class="panel-body">
+        <div>
+          <div class="area-label">heard</div>
+          <div class="transcript-area" id="transcriptB">Waiting for speech…</div>
+        </div>
+        <div class="divider"></div>
+        <div>
+          <div class="area-label">translated for A</div>
+          <div class="translation-area" id="translationB">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="start-btn" id="startBtn">Start Listening</button>
+    <button class="clear-btn" id="clearBtn">Clear</button>
+  </div>
+
+  <p class="notice" id="notice">Works best in Chrome or Edge. Both speakers use the same device microphone.</p>
+</div>
+
+<script>
+const LANGUAGES = [
+  { code: 'en-US', name: 'English (US)' },
+  { code: 'es-ES', name: 'Spanish' },
+  { code: 'fr-FR', name: 'French' },
+  { code: 'de-DE', name: 'German' },
+  { code: 'it-IT', name: 'Italian' },
+  { code: 'pt-BR', name: 'Portuguese (BR)' },
+  { code: 'ja-JP', name: 'Japanese' },
+  { code: 'ko-KR', name: 'Korean' },
+  { code: 'zh-CN', name: 'Chinese (Simplified)' },
+  { code: 'ar-SA', name: 'Arabic' },
+  { code: 'ru-RU', name: 'Russian' },
+  { code: 'hi-IN', name: 'Hindi' },
+  { code: 'nl-NL', name: 'Dutch' },
+  { code: 'pl-PL', name: 'Polish' },
+  { code: 'tr-TR', name: 'Turkish' },
+];
+
+const selA = document.getElementById('langA');
+const selB = document.getElementById('langB');
+LANGUAGES.forEach((l, i) => {
+  selA.innerHTML += `<option value="${l.code}">${l.name}</option>`;
+  selB.innerHTML += `<option value="${l.code}">${l.name}</option>`;
+});
+selA.value = 'en-US';
+selB.value = 'es-ES';
+
+document.getElementById('swapBtn').onclick = () => {
+  const tmp = selA.value;
+  selA.value = selB.value;
+  selB.value = tmp;
+  updatePanelHeaders();
+};
+
+function getLangName(code) {
+  return LANGUAGES.find(l => l.code === code)?.name || code;
+}
+
+function updatePanelHeaders() {
+  document.getElementById('panelALang').textContent = getLangName(selA.value);
+  document.getElementById('panelBLang').textContent = getLangName(selB.value);
+}
+updatePanelHeaders();
+selA.onchange = updatePanelHeaders;
+selB.onchange = updatePanelHeaders;
+
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const startBtn = document.getElementById('startBtn');
+
+let isRunning = false;
+let recognition = null;
+let currentSpeaker = 'A';
+let isSpeaking = false;
+let silenceTimer = null;
+let lastTranscript = '';
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+  document.getElementById('notice').textContent = 'Speech recognition is not supported in this browser. Please use Chrome or Edge.';
+  startBtn.disabled = true;
+}
+
+function setStatus(mode, msg) {
+  statusDot.className = 'dot' + (mode ? ' ' + mode : '');
+  statusText.textContent = msg;
+}
+
+function setBadge(person, state) {
+  const badge = document.getElementById('badge' + person);
+  badge.className = 'panel-badge';
+  if (state === 'listening') { badge.classList.add('active-listen'); badge.textContent = 'listening'; }
+  else if (state === 'speaking') { badge.classList.add('active-speak'); badge.textContent = 'speaking'; }
+  else { badge.textContent = 'idle'; }
+}
+
+function getVoiceForLang(langCode) {
+  const voices = speechSynthesis.getVoices();
+  const exact = voices.find(v => v.lang === langCode);
+  if (exact) return exact;
+  const prefix = langCode.split('-')[0];
+  return voices.find(v => v.lang.startsWith(prefix)) || null;
+}
+
+function speak(text, langCode, onEnd) {
+  if (!text) { onEnd && onEnd(); return; }
+  speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.lang = langCode;
+  const voice = getVoiceForLang(langCode);
+  if (voice) utt.voice = voice;
+  utt.rate = 1.0;
+  utt.pitch = 1.0;
+  utt.onend = () => { onEnd && onEnd(); };
+  utt.onerror = () => { onEnd && onEnd(); };
+  speechSynthesis.speak(utt);
+}
+
+function translateText(text, fromLang, toLang, callback) {
+  const fromCode = fromLang.split('-')[0];
+  const toCode = toLang.split('-')[0];
+  if (fromCode === toCode) { callback(text); return; }
+
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${fromCode}|${toCode}`;
+  fetch(url)
+    .then(r => r.json())
+    .then(data => {
+      const t = data?.responseData?.translatedText;
+      callback(t && t !== 'INVALID LANGUAGE PAIR' ? t : '[translation unavailable]');
+    })
+    .catch(() => callback('[network error]'));
+}
+
+function switchSpeaker() {
+  currentSpeaker = currentSpeaker === 'A' ? 'B' : 'A';
+  if (recognition) {
+    const lang = currentSpeaker === 'A' ? selA.value : selB.value;
+    recognition.lang = lang;
+  }
+}
+
+function processUtterance(transcript, speaker) {
+  const fromLang = speaker === 'A' ? selA.value : selB.value;
+  const toLang = speaker === 'A' ? selB.value : selA.value;
+  const tEl = document.getElementById('transcript' + speaker);
+  const xEl = document.getElementById('translation' + speaker);
+
+  tEl.textContent = transcript;
+  tEl.classList.add('has-text');
+  xEl.textContent = '…';
+
+  isSpeaking = true;
+  setBadge(speaker, 'speaking');
+  setStatus('speaking', `Translating and speaking for Person ${speaker}…`);
+
+  translateText(transcript, fromLang, toLang, (translated) => {
+    xEl.textContent = translated;
+    speak(translated, toLang, () => {
+      isSpeaking = false;
+      setBadge(speaker, 'idle');
+      switchSpeaker();
+      if (isRunning) {
+        const nextSpeaker = currentSpeaker;
+        const nextLang = nextSpeaker === 'A' ? selA.value : selB.value;
+        setBadge(nextSpeaker, 'listening');
+        setStatus('listening', `Listening for Person ${nextSpeaker} (${getLangName(nextLang)})…`);
+        restartRecognition();
+      }
+    });
+  });
+}
+
+function restartRecognition() {
+  if (!isRunning) return;
+  if (recognition) {
+    try { recognition.stop(); } catch(e) {}
+  }
+  setTimeout(startRecognition, 300);
+}
+
+function startRecognition() {
+  if (!isRunning) return;
+  recognition = new SpeechRecognition();
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  const speaker = currentSpeaker;
+  const lang = speaker === 'A' ? selA.value : selB.value;
+  recognition.lang = lang;
+
+  recognition.onresult = (e) => {
+    let interim = '';
+    let final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) final += t;
+      else interim += t;
+    }
+
+    const tEl = document.getElementById('transcript' + speaker);
+    if (interim) {
+      tEl.textContent = interim;
+      tEl.classList.add('has-text');
+    }
+    if (final) {
+      lastTranscript = final;
+    }
+  };
+
+  recognition.onspeechend = () => {
+    recognition.stop();
+  };
+
+  recognition.onend = () => {
+    if (!isRunning || isSpeaking) return;
+    if (lastTranscript) {
+      const t = lastTranscript;
+      lastTranscript = '';
+      processUtterance(t.trim(), speaker);
+    } else {
+      setBadge(speaker, 'listening');
+      setStatus('listening', `Listening for Person ${speaker} (${getLangName(lang)})…`);
+      setTimeout(startRecognition, 200);
+    }
+  };
+
+  recognition.onerror = (e) => {
+    if (e.error === 'no-speech') {
+      if (isRunning && !isSpeaking) setTimeout(startRecognition, 200);
+      return;
+    }
+    if (e.error === 'aborted') return;
+    setStatus('error', 'Mic error: ' + e.error);
+  };
+
+  recognition.start();
+}
+
+startBtn.onclick = () => {
+  if (!isRunning) {
+    isRunning = true;
+    lastTranscript = '';
+    currentSpeaker = 'A';
+    startBtn.textContent = 'Stop';
+    startBtn.classList.add('active');
+    selA.disabled = true;
+    selB.disabled = true;
+    document.getElementById('swapBtn').disabled = true;
+    const lang = selA.value;
+    setBadge('A', 'listening');
+    setStatus('listening', `Listening for Person A (${getLangName(lang)})…`);
+    startRecognition();
+  } else {
+    isRunning = false;
+    isSpeaking = false;
+    if (recognition) { try { recognition.stop(); } catch(e) {} recognition = null; }
+    speechSynthesis.cancel();
+    startBtn.textContent = 'Start Listening';
+    startBtn.classList.remove('active');
+    selA.disabled = false;
+    selB.disabled = false;
+    document.getElementById('swapBtn').disabled = false;
+    setBadge('A', 'idle');
+    setBadge('B', 'idle');
+    setStatus('', 'Stopped. Press Start to resume.');
+  }
+};
+
+document.getElementById('clearBtn').onclick = () => {
+  ['A','B'].forEach(p => {
+    const t = document.getElementById('transcript' + p);
+    const x = document.getElementById('translation' + p);
+    t.textContent = 'Waiting for speech…';
+    t.classList.remove('has-text');
+    x.textContent = '—';
+  });
+};
+
+speechSynthesis.onvoiceschanged = () => {};
+</script>
